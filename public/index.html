@@ -47,9 +47,9 @@ dialog input,textarea,select{width:100%;padding:9px;font:inherit;border-radius:6
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script></head><body>
-<div id="lock" style="position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px"><form id="lf2" style="background:var(--card);border:1px solid var(--line);border-top:5px solid #c8102e;border-radius:10px;padding:24px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"><h2 id="lt" style="margin:0;color:var(--brand)">BRTA File Tracker</h2><p id="ls" style="margin:0;color:var(--mute)"></p><input id="em" type="email" placeholder="Gmail address" autocomplete="username" required style="font-size:16px;padding:10px"><input id="p1" type="password" placeholder="Password" autocomplete="current-password" style="font-size:16px;padding:10px"><button class="go" id="lb" type="submit" style="padding:10px"></button><button id="fg" type="button" style="background:none;border:0;color:var(--brand);text-decoration:underline;cursor:pointer;padding:4px">Forgot password?</button><p id="lm" role="alert" style="margin:0;min-height:1.2em"></p></form></div>
+<div id="lock" style="position:fixed;inset:0;z-index:9999;background:var(--bg);display:none;align-items:center;justify-content:center;padding:16px"><form id="lf2" style="background:var(--card);border:1px solid var(--line);border-top:5px solid #c8102e;border-radius:10px;padding:24px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"><h2 id="lt" style="margin:0;color:var(--brand)">BRTA File Tracker</h2><p id="ls" style="margin:0;color:var(--mute)"></p><input id="em" type="email" placeholder="Gmail address" autocomplete="username" required style="font-size:16px;padding:10px"><input id="p1" type="password" placeholder="Password" autocomplete="current-password" style="font-size:16px;padding:10px"><button class="go" id="lb" type="submit" style="padding:10px"></button><button id="lc" type="button" style="padding:8px">Cancel</button><button id="fg" type="button" style="background:none;border:0;color:var(--brand);text-decoration:underline;cursor:pointer;padding:4px">Forgot password?</button><p id="lm" role="alert" style="margin:0;min-height:1.2em"></p></form></div>
 <header><div class="w"><h1>BRTA File Tracker</h1><p>Find where a customer’s registration file is.</p>
-<input id="q" type="search" aria-label="Search files" placeholder="Name, mobile, card, chassis or bike number"></div></header>
+<button id="lg" class="go" type="button" style="margin:8px 0">Staff login</button> <input id="q" type="search" aria-label="Search files" placeholder="Name, mobile, card, chassis or bike number"></div></header>
 <div class="app"><aside><nav id="nav"></nav><div id="master" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"><strong style="padding:4px">Master download (all tabs)</strong><button class="go" id="mx">All data – Excel</button><button class="go" id="mp">All data – PDF</button></div><details id="set" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;padding:10px 4px">⚙ Settings</summary><div id="setbox" style="display:flex;flex-direction:column;gap:6px;padding-left:12px"><button id="tr">Trash (<span id="tc">0</span>)</button><button id="ren">Rename menu</button><button id="mdl">Bike models</button></div></details></aside>
 <main><div class="bar"><h2 id="h"></h2><button id="hid" hidden></button><button class="go" id="bulk" hidden></button><button id="ps">Print selected</button><button class="go" id="add">Add file</button><button id="pr">Print</button><button id="xl">Excel</button><button id="pf">PDF</button></div>
 <p id="msg" role="status"></p><div id="out"></div></main></div>
@@ -372,9 +372,13 @@ const note=(t,ok)=>{$('lm').style.color=ok?'var(--brand)':'#c8102e';$('lm').text
 function show(m){mode=m;L.style.display='flex';blocks().forEach(e=>e&&(e.inert=true));
  $('p1').hidden=m==='forgot';$('p1').value='';
  $('lt').textContent=m==='forgot'?'Reset password':'BRTA File Tracker';
- $('ls').textContent=m==='forgot'?'Enter your Gmail address. We will send a link to set a new password.':'Login with your Gmail address and password.';
+ $('ls').textContent=m==='forgot'?'Enter your Gmail address. We will send a link to set a new password.':'Staff login with your Gmail address and password.';
  $('lb').textContent=m==='forgot'?'Send reset link':'Login';$('fg').textContent=m==='forgot'?'Back to login':'Forgot password?';note('')}
-function open(){L.style.display='none';blocks().forEach(e=>e&&(e.inert=false));$('p1').value=''}
+const closeLock=()=>{L.style.display='none';blocks().forEach(e=>e&&(e.inert=false));$('p1').value=''};
+function pub(on){const a=document.querySelector('aside');a.style.display=on?'none':'';$('q').style.display=on?'none':'';$('lg').style.display=on?'':'none';
+ if(on){cur='D';$('q').value=''}draw()}
+function open(){closeLock();pub(false)}
+$('lc').onclick=closeLock;$('lg').onclick=()=>show('login');
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 function makeDb(){fs=initializeFirestore(app,{ignoreUndefinedProperties:true});
  return {collection:c=>({doc:id=>({set:v=>setDoc(doc(fs,c,id),v)}),onSnapshot:(cb,err)=>onSnapshot(collection(fs,c),s=>{cache[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))})},e=>{err&&err(e);$('msg').textContent='Data could not load ('+(e.code||e.message)+'). Editing is off until this is fixed.'})})}}
@@ -384,8 +388,8 @@ window.__restore=async d=>{const ops=[];for(const c of ['changes','settings'])fo
 $('fg').onclick=()=>show(mode==='forgot'?'login':'forgot');
 $('master').insertAdjacentHTML('afterend','<button id="lo" style="margin-top:8px;width:100%">Logout</button>');
 $('lo').onclick=()=>signOut(auth);
-show('login');
-onAuthStateChanged(auth,u=>{if(u){open();if(!ready){ready=true;window.__dbResolve(makeDb())}}else if(ready)location.reload();else show('login')});
+pub(true);
+onAuthStateChanged(auth,u=>{if(u){open();if(!ready){ready=true;window.__dbResolve(makeDb())}}else if(ready)location.reload();else pub(true)});
 $('lf2').onsubmit=async e=>{e.preventDefault();const em=$('em').value.trim();note('');$('lb').disabled=true;
  try{
   if(mode==='forgot'){await sendPasswordResetEmail(auth,em);note('If this Gmail is registered, a reset link has been sent. Check your inbox and spam.',true)}
