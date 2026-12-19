@@ -165,7 +165,7 @@ function draw(){
  $('tc').textContent=trash().length;$('tr').setAttribute('aria-pressed',!$('q').value&&cur==='T');
  $('lf').ontoggle=()=>{localOpen=$('lf').open};
  $('add').hidden=!db||cur==='T';$('bulk').hidden=!sel.size;$('bulk').textContent='Change location ('+sel.size+')';$('pr').hidden=!dl;$('xl').hidden=$('pf').hidden=cur==='T'||!!$('q').value||onlySel||!dl;
- $('ps').textContent='Print selected ('+sel.size+')';
+ $('ps').hidden=true;$('pr').textContent=cur!=='D'&&sel.size?'Print selected ('+sel.size+')':'Print';
  if(cur==='D'&&!$('q').value)['add','pr','ps','xl','pf','bulk','hid'].forEach(i=>$(i).hidden=true);
 }
 async function save(id,rec){
@@ -372,6 +372,7 @@ $('out').addEventListener('change',e=>{const t=e.target,d=t.dataset;if(!d||!t.cl
  if(d.f==='kind')dsh.kind=t.value;
  if('dsall' in d){(dsh.res||[]).forEach(x=>t.checked?dsel.add(x.id):dsel.delete(x.id));document.querySelectorAll('#dsh [data-ds]').forEach(c=>c.checked=t.checked);dCount()}
  else if(d.ds!==undefined){t.checked?dsel.add(d.ds):dsel.delete(d.ds);dCount()}});
+{const allPrint=$('pr').onclick;$('pr').onclick=()=>{if(cur!=='D'&&!$('q').value&&sel.size)printRows(all().filter(([id])=>sel.has(id)).map(dInfo));else allPrint()}}
 draw();
 (async()=>{
  dl=await claude.use('downloads');
