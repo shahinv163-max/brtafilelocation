@@ -339,7 +339,7 @@ $('mp').onclick=()=>pdf(TABS,fn('master','pdf'));
 
 const dsh={id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''},dsel=new Set();
 const dDig=t=>String(t||'').replace(/\D/g,'');
-const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID']||d['CARD NUMBER']||d[DEL]||'',mob:d['MOBILE NUMBER']||'',ch:d['CHASSIS NUMBER']||'',en:d['ENGINE NUMBER']||'',st:S[r.s].label,sub:d.STATUS||'',bike:d['BIKE NUMBER']||'',sl:d.SL||d['FILE ID']||''}};
+const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID']||d['CARD NUMBER']||d[DEL]||'',mob:d['MOBILE NUMBER']||'',ch:d['CHASSIS NUMBER']||'',en:d['ENGINE NUMBER']||'',st:S[r.s].label,sub:d.STATUS||'',bike:d['BIKE NUMBER']||'',sl:d.SL||d['FILE ID']||'',addr:d.ADDRESS||''}};
 function dSearch(){const a=dsh.id.trim().toLowerCase(),m=dDig(dsh.mob),c=dsh.val.trim().toLowerCase();dsel.clear();
  if([a,m,c].filter(Boolean).length<2){dsh.res=null;dsh.msg='Please fill any two boxes, then press Search.';return}
  dsh.msg='';
@@ -356,10 +356,18 @@ function dash(){const o=dsh,staff=!!window.__staff,sl=k=>o.kind===k?' selected':
  if(o.res){if(!o.res.length)h+='<div class="box empty" style="margin-top:16px">No file found. Please check the details and try again.</div>';
   else h+=`<div class="rbar"><strong>${o.res.length} file${o.res.length>1?'s':''} found</strong>${staff?`<button class="go" data-dprint>Print selected (${dsel.size})</button>`:''}</div><div class="box"><table><tr>${staff?`<th><input type="checkbox" data-dsall aria-label="Select all"${o.res.every(x=>dsel.has(x.id))?' checked':''}>`:''}<th>Sl<th>Name<th>Customer ID<th>Mobile<th>Chassis<th>Engine<th>Current status</tr>${o.res.map((x,i)=>`<tr>${staff?`<td><input type="checkbox" data-ds="${esc(x.id)}" aria-label="Select ${esc(x.name)}"${dsel.has(x.id)?' checked':''}>`:''}<td>${i+1}<td><b>${esc(x.name)}</b><td>${esc(x.cid)}<td>${cell('MOBILE NUMBER',x.mob)}<td>${esc(x.ch)}<td>${esc(x.en)}<td><span class="pill s${S.indexOf(S.find(t=>t.label===x.st))}">${esc(x.st)}</span>${x.sub?`<span class="sub">${esc(x.sub)}</span>`:''}${x.bike?`<span class="sub"><span class="plate">${esc(x.bike)}</span></span>`:''}`).join('')}</table></div>`}
  return {title:staff?'Dashboard':'File status',html:h+'</div>'}}
+const PCOLS=[['sl','File SL'],['name','Name'],['cid','Customer ID'],['addr','Address'],['mob','Mobile'],['ch','Chassis'],['en','Engine'],['bike','Bike number'],['st','Current status']],PK='brta:printcols';
+const pcSaved=()=>{try{const v=JSON.parse(localStorage.getItem(PK));if(Array.isArray(v))return v}catch(e){}return PCOLS.map(c=>c[0])};
 function printRows(rows){if(!rows.length){say('Tick the customers you want to print first.');return}
  if(!dl){say('Print is not available here.');return}
- const doc=`<!doctype html><meta charset="utf-8"><title>Customer file report</title><style>body{font:12px sans-serif}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px;text-align:left}@page{size:landscape}</style><h1>Customer file status report</h1><p>${esc(fmt(today()))} · ${rows.length} customer${rows.length>1?'s':''}</p><table><tr><th>SL<th>File SL<th>Name<th>Customer ID<th>Mobile<th>Chassis<th>Engine<th>Current status</tr>${rows.map((x,i)=>`<tr><td>${i+1}<td>${esc(x.sl)}<td>${esc(x.name)}<td>${esc(x.cid)}<td>${esc(x.mob)}<td>${esc(x.ch)}<td>${esc(x.en)}<td>${esc(x.st)}${x.sub?' – '+esc(x.sub):''}${x.bike?' – '+esc(x.bike):''}`).join('')}</table><script>print()<\/script>`;
- dl.save({filename:'brta-report.html',data:doc}).then(()=>say('Report of '+rows.length+' selected customer'+(rows.length>1?'s':'')+' is ready.')).catch(()=>say('Print file was not saved.'))}
+ const on=pcSaved();
+ ask('Choose columns to print',`<p>Untick the columns you do not want in the report.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0">${PCOLS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pc="${k}"${on.includes(k)?' checked':''}> ${l}</label>`).join('')}</div>`,'Print',d=>{
+  const keys=[...d.querySelectorAll('[data-pc]')].filter(c=>c.checked).map(c=>c.dataset.pc);
+  if(!keys.length){say('Pick at least one column to print.');return}
+  try{localStorage.setItem(PK,JSON.stringify(keys))}catch(e){}
+  const cols=PCOLS.filter(([k])=>keys.includes(k)),pcell=(x,k)=>k==='st'?esc(x.st)+(x.sub?' – '+esc(x.sub):''):esc(x[k]);
+  const doc=`<!doctype html><meta charset="utf-8"><title>Customer file report</title><style>body{font:12px sans-serif}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px;text-align:left}@page{size:landscape}</style><h1>Customer file status report</h1><p>${esc(fmt(today()))} · ${rows.length} customer${rows.length>1?'s':''}</p><table><tr><th>SL${cols.map(([,l])=>'<th>'+l).join('')}</tr>${rows.map((x,i)=>`<tr><td>${i+1}${cols.map(([k])=>'<td>'+pcell(x,k)).join('')}`).join('')}</table><script>print()<\/script>`;
+  dl.save({filename:'brta-report.html',data:doc}).then(()=>say('Report of '+rows.length+' selected customer'+(rows.length>1?'s':'')+' is ready.')).catch(()=>say('Print file was not saved.'))})}
 function dPrint(){if(!window.__staff)return;printRows((dsh.res||[]).filter(x=>dsel.has(x.id)))}
 const dCount=()=>{const b=document.querySelector('[data-dprint]');if(b)b.textContent='Print selected ('+dsel.size+')';const a=document.querySelector('[data-dsall]');if(a&&dsh.res)a.checked=dsh.res.length>0&&dsh.res.every(x=>dsel.has(x.id))};
 $('out').addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset.f;if(f)dsh[f]=e.target.value});
