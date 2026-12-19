@@ -99,7 +99,7 @@ function renum(data,from,to){
  if(L(to)&&from!==to){if(!L(from))data.FSL=data.SL;data.SL=String(nextSL(to));data[DEL]=data[DEL]||data['CARD NUMBER']||''}
  else if(L(from)&&!L(to)){data.SL=data.FSL||String(nextSL(0));delete data.FSL;data['CARD NUMBER']=data['CARD NUMBER']||data[DEL]||''}
 }
-let changes={},db=null,dl=null,cur=0;
+let changes={},db=null,dl=null,cur='D';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const nice=s=>s.charAt(0)+s.slice(1).toLowerCase();
 const all=()=>Object.entries({...base,...changes}).filter(([,r])=>!r.del);
@@ -119,6 +119,7 @@ function table(si,rows){
 }
 let onlySel=false;
 function view(){
+ if(cur==='D'&&!onlySel&&!$('q').value)return dash();
  if(onlySel){let h='';const m=all().filter(([id])=>sel.has(id));
   S.forEach((s,si)=>{const x=m.filter(([,r])=>r.s===si);if(x.length)h+=`<h2>${esc(s.label)}</h2>`+table(si,x)});
   return {title:'Selected files ('+m.length+')',html:h};
@@ -140,10 +141,11 @@ function draw(){
  const v=view(),list=all().filter(([,r])=>!r.hidden),hc=(cur==='T'?trash():all()).filter(([,r])=>r.hidden).length;
  $('hid').hidden=!db;$('hid').textContent=showHidden?'Hide':'Unhide ('+hc+')';$('h').textContent=v.title;$('out').innerHTML=v.html;
  const btn=i=>`<button data-i="${i}" aria-pressed="${!$('q').value&&i===cur}">${esc(S[i].label)}<b>${list.filter(([,r])=>r.s===i).length}</b></button>`;
- $('nav').innerHTML='<strong style="padding:4px;font-size:1.1rem;flex:none;align-self:flex-start">Registration Status</strong>'+ORDER.map(btn).join('')+`<details id="lf"${localOpen?' open':''}><summary style="cursor:pointer;font-weight:600;padding:10px 4px">${esc(groupName)}</summary><div style="display:flex;flex-direction:column;gap:6px;padding-left:12px">${btn(5)}${btn(6)}</div></details>`;
+ $('nav').innerHTML='<strong style="padding:4px;font-size:1.1rem;flex:none;align-self:flex-start">Registration Status</strong>'+`<button data-i="D" aria-pressed="${!$('q').value&&cur==='D'}">Dashboard</button>`+ORDER.map(btn).join('')+`<details id="lf"${localOpen?' open':''}><summary style="cursor:pointer;font-weight:600;padding:10px 4px">${esc(groupName)}</summary><div style="display:flex;flex-direction:column;gap:6px;padding-left:12px">${btn(5)}${btn(6)}</div></details>`;
  $('tc').textContent=trash().length;$('tr').setAttribute('aria-pressed',!$('q').value&&cur==='T');
  $('lf').ontoggle=()=>{localOpen=$('lf').open};
  $('add').hidden=!db||cur==='T';$('bulk').hidden=!sel.size;$('bulk').textContent='Change location ('+sel.size+')';$('pr').hidden=!dl;$('xl').hidden=$('pf').hidden=cur==='T'||!!$('q').value||onlySel||!dl;
+ if(cur==='D'&&!$('q').value)['add','pr','ps','xl','pf','bulk','hid'].forEach(i=>$(i).hidden=true);
 }
 async function save(id,rec){
  try{await db.collection('changes').doc(id).set(rec);changes[id]=rec;say('Saved.');draw()}
@@ -240,7 +242,7 @@ $('mdl').onclick=()=>{
  $('no').hidden=true;paint();
 };
 $('tr').onclick=()=>{cur='T';sel.clear();$('q').value='';say('');draw()};
-$('nav').onclick=e=>{const b=e.target.closest('button');if(b){cur=b.dataset.i==='T'?'T':+b.dataset.i;sel.clear();$('q').value='';say('');draw()}};
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b){cur=b.dataset.i==='T'||b.dataset.i==='D'?b.dataset.i:+b.dataset.i;sel.clear();$('q').value='';say('');draw()}};
 $('out').onkeydown=e=>{if(e.key==='Enter'&&e.target.hasAttribute('data-sort'))e.target.click()};
 $('out').onclick=e=>{if(e.target.hasAttribute('data-sort')){sortDir=sortDir===-1?1:-1;draw();return}const a=e.target.dataset.a;if(!a)return;const id=e.target.parentNode.dataset.id,rec={...base,...changes}[id];
  if(a==='view')preview(id,rec);else if(a==='prob')problem(id,rec);else if(a==='edit')form(id,rec);else if(a==='move')move(id,rec);
@@ -313,6 +315,40 @@ $('xl').onclick=()=>xlsx([cur],fn(slug(S[cur].label),'xlsx'));
 $('pf').onclick=()=>pdf([cur],fn(slug(S[cur].label),'pdf'));
 $('mx').onclick=()=>xlsx(TABS,fn('master','xlsx'));
 $('mp').onclick=()=>pdf(TABS,fn('master','pdf'));
+
+const dsh={id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''},dsel=new Set();
+const dDig=t=>String(t||'').replace(/\D/g,'');
+const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID']||d['CARD NUMBER']||d[DEL]||'',mob:d['MOBILE NUMBER']||'',ch:d['CHASSIS NUMBER']||'',en:d['ENGINE NUMBER']||'',st:S[r.s].label,sub:d.STATUS||'',bike:d['BIKE NUMBER']||'',sl:d.SL||d['FILE ID']||''}};
+function dSearch(){const a=dsh.id.trim().toLowerCase(),m=dDig(dsh.mob),c=dsh.val.trim().toLowerCase();dsel.clear();
+ if([a,m,c].filter(Boolean).length<2){dsh.res=null;dsh.msg='Please fill any two boxes, then press Search.';return}
+ dsh.msg='';
+ dsh.res=all().filter(([,r])=>!r.hidden&&r.s!==7).map(dInfo).filter(x=>{const xm=dDig(x.mob);
+  return (!a||x.cid.toLowerCase().includes(a))&&(!m||xm.includes(m)||(m.length>=10&&xm.length>=10&&xm.slice(-10)===m.slice(-10)))&&(!c||(dsh.kind==='ENGINE NUMBER'?x.en:x.ch).toLowerCase().includes(c))})}
+function dash(){const o=dsh,inp='font-size:16px;padding:9px;width:100%;box-sizing:border-box;margin-top:4px',sl=k=>o.kind===k?' selected':'';
+ let h=`<div id="dsh"><div class="box" style="padding:14px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:end">
+ <div>Customer ID<input data-f="id" aria-label="Customer ID" style="${inp}" value="${esc(o.id)}" placeholder="Customer ID"></div>
+ <div>Mobile number<input data-f="mob" aria-label="Mobile number" inputmode="tel" style="${inp}" value="${esc(o.mob)}" placeholder="Mobile number"></div>
+ <div><select data-f="kind" aria-label="Search by" style="${inp};margin:0 0 4px"><option value="CHASSIS NUMBER"${sl('CHASSIS NUMBER')}>Chassis number</option><option value="ENGINE NUMBER"${sl('ENGINE NUMBER')}>Engine number</option></select><input data-f="val" aria-label="Chassis or engine number" style="${inp};margin:0" value="${esc(o.val)}" placeholder="Type number"></div>
+ <div class="bar"><button class="go" data-go>Search</button><button data-clear>Clear</button></div></div>
+ <p>Fill any two boxes, then press Search to see where the file is now.</p>`;
+ if(o.msg)h+=`<p role="alert">${esc(o.msg)}</p>`;
+ if(o.res){if(!o.res.length)h+='<div class="box empty">Nothing found.</div>';
+  else h+=`<div class="bar"><strong>${o.res.length} found</strong><button class="go" data-dprint>Print selected (${dsel.size})</button></div><div class="box"><table><tr><th><input type="checkbox" data-dsall aria-label="Select all"${o.res.every(x=>dsel.has(x.id))?' checked':''}><th>Sl<th>Name<th>Customer ID<th>Mobile<th>Chassis<th>Engine<th>Current status</tr>${o.res.map((x,i)=>`<tr><td><input type="checkbox" data-ds="${esc(x.id)}" aria-label="Select ${esc(x.name)}"${dsel.has(x.id)?' checked':''}><td>${i+1}<td>${esc(x.name)}<td>${esc(x.cid)}<td>${cell('MOBILE NUMBER',x.mob)}<td>${esc(x.ch)}<td>${esc(x.en)}<td><b>${esc(x.st)}</b>${x.sub?'<br>'+esc(x.sub):''}${x.bike?'<br><span class="plate">'+esc(x.bike)+'</span>':''}`).join('')}</table></div>`}
+ return {title:'Dashboard',html:h+'</div>'}}
+function dPrint(){const rows=(dsh.res||[]).filter(x=>dsel.has(x.id));if(!rows.length){say('Select at least one customer first.');return}
+ if(!dl){say('Print is not available here.');return}
+ const doc=`<!doctype html><meta charset="utf-8"><title>Customer file report</title><style>body{font:12px sans-serif}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px;text-align:left}@page{size:landscape}</style><h1>Customer file status report</h1><p>${esc(fmt(today()))} · ${rows.length} customer${rows.length>1?'s':''}</p><table><tr><th>SL<th>File SL<th>Name<th>Customer ID<th>Mobile<th>Chassis<th>Engine<th>Current status</tr>${rows.map((x,i)=>`<tr><td>${i+1}<td>${esc(x.sl)}<td>${esc(x.name)}<td>${esc(x.cid)}<td>${esc(x.mob)}<td>${esc(x.ch)}<td>${esc(x.en)}<td>${esc(x.st)}${x.sub?' – '+esc(x.sub):''}${x.bike?' – '+esc(x.bike):''}`).join('')}</table><script>print()<\/script>`;
+ dl.save({filename:'brta-report.html',data:doc}).then(()=>say('Report ready. Open it to print.')).catch(()=>say('Print file was not saved.'))}
+$('out').addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset.f;if(f)dsh[f]=e.target.value});
+$('out').addEventListener('keydown',e=>{const f=e.target.dataset&&e.target.dataset.f;if(e.key==='Enter'&&f&&f!=='kind'){dSearch();draw()}});
+$('out').addEventListener('click',e=>{const t=e.target.closest('button');if(!t||!t.closest('#dsh'))return;
+ if('go' in t.dataset){dSearch();draw()}
+ else if('clear' in t.dataset){Object.assign(dsh,{id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''});dsel.clear();say('');draw()}
+ else if('dprint' in t.dataset)dPrint()});
+$('out').addEventListener('change',e=>{const t=e.target,d=t.dataset;if(!d||!t.closest('#dsh'))return;
+ if(d.f==='kind')dsh.kind=t.value;
+ if('dsall' in d){(dsh.res||[]).forEach(x=>t.checked?dsel.add(x.id):dsel.delete(x.id));draw()}
+ else if(d.ds!==undefined){t.checked?dsel.add(d.ds):dsel.delete(d.ds);draw()}});
 draw();
 (async()=>{
  dl=await claude.use('downloads');
