@@ -339,12 +339,14 @@ $('mp').onclick=()=>pdf(TABS,fn('master','pdf'));
 
 const dsh={id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''},dsel=new Set();
 const dDig=t=>String(t||'').replace(/\D/g,'');
-const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID']||d['CARD NUMBER']||d[DEL]||'',mob:d['MOBILE NUMBER']||'',ch:d['CHASSIS NUMBER']||'',en:d['ENGINE NUMBER']||'',st:S[r.s].label,sub:d.STATUS||'',bike:d['BIKE NUMBER']||'',sl:d.SL||d['FILE ID']||'',addr:d.ADDRESS||''}};
-function dSearch(){const a=dsh.id.trim().toLowerCase(),m=dDig(dsh.mob),c=dsh.val.trim().toLowerCase();dsel.clear();
- if([a,m,c].filter(Boolean).length<2){dsh.res=null;dsh.msg='Please fill any two boxes, then press Search.';return}
+const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID']||d['CARD NUMBER']||d[DEL]||'',mob:d['MOBILE NUMBER']||'',ch:d['CHASSIS NUMBER']||'',en:d['ENGINE NUMBER']||'',st:S[r.s].label,sub:(r.s<5||r.s===8)?'':d.STATUS||'',bike:d['BIKE NUMBER']||'',sl:d.SL||d['FILE ID']||'',addr:d.ADDRESS||''}};
+const dNum=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function dSearch(){const a=dsh.id.trim().toLowerCase(),m=dDig(dsh.mob),c=dNum(dsh.val);dsel.clear();
+ if(c.length<6&&[a,m,c].filter(Boolean).length<2){dsh.res=null;dsh.msg='Enter a chassis or engine number (at least 6 characters), or any two details.';return}
  dsh.msg='';
+ if(!window.__staff){dsh.res=null;dsh.msg='Searching…';window.__lookup(a,m,c).then(r=>{dsh.res=r;dsh.msg='';draw()},()=>{dsh.msg='Could not search. Please try again.';draw()});return}
  dsh.res=all().filter(([,r])=>!r.hidden&&r.s!==7).map(dInfo).filter(x=>{const xm=dDig(x.mob);
-  return (!a||x.cid.toLowerCase().includes(a))&&(!m||xm.includes(m)||(m.length>=10&&xm.length>=10&&xm.slice(-10)===m.slice(-10)))&&(!c||(dsh.kind==='ENGINE NUMBER'?x.en:x.ch).toLowerCase().includes(c))})}
+  return (!a||x.cid.toLowerCase().includes(a))&&(!m||xm.includes(m)||(m.length>=10&&xm.length>=10&&xm.slice(-10)===m.slice(-10)))&&(!c||dNum(x.ch).includes(c)||dNum(x.en).includes(c))})}
 function dash(){const o=dsh,staff=!!window.__staff,sl=k=>o.kind===k?' selected':'';
  let h=`<div id="dsh"><div class="hero"><h3>${staff?'Staff Dashboard':'Check your file status'}</h3><p>Fill in any two details below to see where the registration file is now.</p></div>
  <div class="panel"><div class="dgrid">
@@ -396,7 +398,7 @@ draw();
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,collection,doc,setDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,getDoc,collection,doc,setDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyBuSihM3TJtwiLWTXOVBSGUioGE77I35jI",authDomain:"brta-file-tracker.firebaseapp.com",projectId:"brta-file-tracker",storageBucket:"brta-file-tracker.firebasestorage.app",messagingSenderId:"298038693552",appId:"1:298038693552:web:2897211c8571e84e363575",measurementId:"G-92KFX3TYH4"};
 const $=i=>document.getElementById(i),L=$('lock'),blocks=()=>[document.querySelector('header'),document.querySelector('.app')];
 let mode='login',ready=false,fs=null;const cache={changes:{},settings:{}};
@@ -411,10 +413,29 @@ function pub(on){window.__staff=!on;document.body.classList.toggle('pub',on);con
  if(on){cur='D';$('q').value=''}draw()}
 function open(){closeLock();pub(false)}
 $('lc').onclick=closeLock;$('lg').onclick=()=>show('login');
-const app=initializeApp(firebaseConfig),auth=getAuth(app);
-function makeDb(){fs=initializeFirestore(app,{ignoreUndefinedProperties:true});
- return {collection:c=>({doc:id=>({set:v=>setDoc(doc(fs,c,id),v)}),onSnapshot:(cb,err)=>onSnapshot(collection(fs,c),s=>{cache[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))})},e=>{err&&err(e);$('msg').textContent='Data could not load ('+(e.code||e.message)+'). Editing is off until this is fixed.'})})}}
+const app=initializeApp(firebaseConfig),auth=getAuth(app),fdb=initializeFirestore(app,{ignoreUndefinedProperties:true});
+function makeDb(){fs=fdb;
+ onSnapshot(collection(fs,'lookup'),s=>{if(s.metadata.fromCache)return;const first=!live;live=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(first)plan()});
+ return {collection:c=>({doc:id=>({set:v=>setDoc(doc(fs,c,id),v)}),onSnapshot:(cb,err)=>onSnapshot(collection(fs,c),s=>{cache[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))});if(!s.metadata.fromCache)fresh[c]=true;plan()},e=>{err&&err(e);$('msg').textContent='Data could not load ('+(e.code||e.message)+'). Editing is off until this is fixed.'})})}}
 window.__cache=()=>cache;
+const hash=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const num=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,''),phone=t=>String(t||'').replace(/\D/g,'').slice(-10);
+const pair=(i,m)=>'p:'+String(i).trim().toLowerCase()+'|'+phone(m);
+window.__lookup=async(i,m,c)=>{const keys=c.length>=6?['n:'+c]:i&&m?[pair(i,m)]:[];
+ for(const k of keys){const d=await getDoc(doc(fdb,'lookup',await hash(k)));if(d.exists())return Object.entries(d.data().items).map(([id,x])=>({id,...x}))}
+ return []};
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort()):v);
+let live=null,timer;const fresh={};
+const plan=()=>{clearTimeout(timer);timer=setTimeout(publish,1500)};
+async function publish(){if(!live||!fresh.changes||!fresh.settings)return;
+ const want={};
+ for(const [id,r] of all()){if(r.hidden||r.s===7)continue;const x=dInfo([id,r]),item={name:x.name,cid:x.cid,st:x.st,sub:x.sub,bike:x.bike,ch:x.ch,en:x.en,sl:x.sl,mob:'',addr:''};
+  const keys=[num(x.ch),num(x.en)].filter(n=>n.length>=6).map(n=>'n:'+n);if(x.cid&&phone(x.mob))keys.push(pair(x.cid,x.mob));
+  for(const k of keys)((want[await hash(k)]??={items:{}}).items)[id]=item}
+ const ops=Object.entries(want).filter(([k,v])=>canon(live[k])!==canon(v));
+ for(const k in live)if(!want[k])ops.push([k,null]);
+ try{for(let n=0;n<ops.length;n+=400){const b=writeBatch(fs);ops.slice(n,n+400).forEach(([k,v])=>v?b.set(doc(fs,'lookup',k),v):b.delete(doc(fs,'lookup',k)));await b.commit()}}
+ catch(e){$('msg').textContent='Customer search data was not updated ('+e.code+').'}}
 window.__restore=async d=>{const ops=[];for(const c of ['changes','settings'])for(const [id,v] of Object.entries(d[c]||{}))ops.push([c,id,v]);
  for(let i=0;i<ops.length;i+=400){const b=writeBatch(fs);ops.slice(i,i+400).forEach(([c,id,v])=>b.set(doc(fs,c,id),v));await b.commit()}};
 $('fg').onclick=()=>show(mode==='forgot'?'login':'forgot');
