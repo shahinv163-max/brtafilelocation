@@ -65,6 +65,13 @@ dialog input,textarea,select{width:100%;padding:9px;font:inherit;border-radius:6
 #dsh .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:600;background:#eceff1;color:#37474f}
 #dsh .s1{background:#fff3e0;color:#e65100}#dsh .s2{background:#e3f2fd;color:#0d47a1}#dsh .s3{background:#f3e5f5;color:#6a1b9a}#dsh .s4{background:#e8f5e9;color:#1b5e20}#dsh .s5{background:#e0f7fa;color:#006064}#dsh .s6{background:#c8e6c9;color:#1b5e20}
 #dsh .sub{display:block;margin-top:3px;font-size:.85rem;color:var(--mute,#666)}
+#dsh .load{text-align:center;padding:24px 12px;font-weight:600;color:var(--brand,#00563f)}
+#dsh .ring{width:46px;height:46px;margin:12px auto;border-radius:50%;border:5px solid rgba(0,86,63,.18);border-top-color:var(--brand,#00563f);animation:spin .8s linear infinite}
+#dsh .ride{max-width:260px;margin:auto;border-bottom:3px dashed currentColor;overflow:hidden;font-size:2rem}
+#dsh .ride span{display:block;animation:ride 1.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes ride{from{transform:translateX(60%) }to{transform:translateX(-60%)}}
+@media (prefers-reduced-motion:reduce){#dsh .ride span,#dsh .ring{animation-duration:4s}}
 @media print{body.pub{display:none!important}}
 </style></head><body>
 <div id="lock" style="position:fixed;inset:0;z-index:9999;background:var(--bg);display:none;align-items:center;justify-content:center;padding:16px"><form id="lf2" style="background:var(--card);border:1px solid var(--line);border-top:5px solid #c8102e;border-radius:10px;padding:24px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"><h2 id="lt" style="margin:0;color:var(--brand)">BRTA File Tracker</h2><p id="ls" style="margin:0;color:var(--mute)"></p><input id="em" type="email" placeholder="Gmail address" autocomplete="username" required style="font-size:16px;padding:10px"><input id="p1" type="password" placeholder="Password" autocomplete="current-password" style="font-size:16px;padding:10px"><button class="go" id="lb" type="submit" style="padding:10px"></button><button id="lc" type="button" style="padding:8px">Cancel</button><button id="fg" type="button" style="background:none;border:0;color:var(--brand);text-decoration:underline;cursor:pointer;padding:4px">Forgot password?</button><p id="lm" role="alert" style="margin:0;min-height:1.2em"></p></form></div>
@@ -343,10 +350,12 @@ const dInfo=([id,r])=>{const d=r.d;return {id,name:d.NAME||'',cid:d['CUSTOMER ID
 const dNum=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function dSearch(){const a=dsh.id.trim().toLowerCase(),m=dDig(dsh.mob),c=dNum(dsh.val);dsel.clear();
  if(c.length<6&&[a,m,c].filter(Boolean).length<2){dsh.res=null;dsh.msg='Enter a chassis or engine number (at least 6 characters), or any two details.';return}
- dsh.msg='';
- if(!window.__staff){dsh.res=null;dsh.msg='Searching…';window.__lookup(a,m,c).then(r=>{dsh.res=r;dsh.msg='';draw()},()=>{dsh.msg='Could not search. Please try again.';draw()});return}
- dsh.res=all().filter(([,r])=>!r.hidden&&r.s!==7).map(dInfo).filter(x=>{const xm=dDig(x.mob);
-  return (!a||x.cid.toLowerCase().includes(a))&&(!m||xm.includes(m)||(m.length>=10&&xm.length>=10&&xm.slice(-10)===m.slice(-10)))&&(!c||dNum(x.ch).includes(c)||dNum(x.en).includes(c))})}
+ dsh.msg='';dsh.res=null;dsh.loading=true;const n=++dRun,t=Date.now();
+ const find=window.__staff?Promise.resolve(all().filter(([,r])=>!r.hidden&&r.s!==7).map(dInfo).filter(x=>{const xm=dDig(x.mob);
+  return (!a||x.cid.toLowerCase().includes(a))&&(!m||xm.includes(m)||(m.length>=10&&xm.length>=10&&xm.slice(-10)===m.slice(-10)))&&(!c||dNum(x.ch).includes(c)||dNum(x.en).includes(c))})):window.__lookup(a,m,c);
+ const done=(res,msg)=>setTimeout(()=>{if(n!==dRun)return;Object.assign(dsh,{res,msg,loading:false});draw()},Math.max(0,800-(Date.now()-t)));
+ find.then(r=>done(r,''),e=>{console.error(e);done(null,'Could not search. Please try again. (Error: '+(e.code||e.message)+')')})}
+let dRun=0;
 function dash(){const o=dsh,staff=!!window.__staff,sl=k=>o.kind===k?' selected':'';
  let h=`<div id="dsh"><div class="hero"><h3>${staff?'Staff Dashboard':'Check your file status'}</h3><p>Fill in any two details below to see where the registration file is now.</p></div>
  <div class="panel"><div class="dgrid">
@@ -355,7 +364,8 @@ function dash(){const o=dsh,staff=!!window.__staff,sl=k=>o.kind===k?' selected':
  <div><span class="lbl">Search by</span><select data-f="kind" aria-label="Search by"><option value="CHASSIS NUMBER"${sl('CHASSIS NUMBER')}>Chassis number</option><option value="ENGINE NUMBER"${sl('ENGINE NUMBER')}>Engine number</option></select><input type="text" data-f="val" aria-label="Chassis or engine number" value="${esc(o.val)}" placeholder="Enter number"></div>
  <div class="dact"><button class="go" data-go>Search</button><button data-clear>Clear</button></div></div>
  <p class="hint">Tip: any two boxes are enough. Filling all three gives the most exact result.</p>${o.msg?`<p class="warn" role="alert">${esc(o.msg)}</p>`:''}</div>`;
- if(o.res){if(!o.res.length)h+='<div class="box empty" style="margin-top:16px">No file found. Please check the details and try again.</div>';
+ if(o.loading)h+='<div class="load" role="status"><div class="ride"><span>🏍️</span></div><div class="ring"></div><p>Searching your file…</p></div>';
+ if(o.res){if(!o.res.length)h+='<div class="box empty" style="margin-top:16px">No file found. Please enter the full chassis or engine number and try again.</div>';
   else h+=`<div class="rbar"><strong>${o.res.length} file${o.res.length>1?'s':''} found</strong>${staff?`<button class="go" data-dprint>Print selected (${dsel.size})</button>`:''}</div><div class="box"><table><tr>${staff?`<th><input type="checkbox" data-dsall aria-label="Select all"${o.res.every(x=>dsel.has(x.id))?' checked':''}>`:''}<th>Sl<th>Name<th>Customer ID<th>Mobile<th>Chassis<th>Engine<th>Current status</tr>${o.res.map((x,i)=>`<tr>${staff?`<td><input type="checkbox" data-ds="${esc(x.id)}" aria-label="Select ${esc(x.name)}"${dsel.has(x.id)?' checked':''}>`:''}<td>${i+1}<td><b>${esc(x.name)}</b><td>${esc(x.cid)}<td>${cell('MOBILE NUMBER',x.mob)}<td>${esc(x.ch)}<td>${esc(x.en)}<td><span class="pill s${S.indexOf(S.find(t=>t.label===x.st))}">${esc(x.st)}</span>${x.sub?`<span class="sub">${esc(x.sub)}</span>`:''}${x.bike?`<span class="sub"><span class="plate">${esc(x.bike)}</span></span>`:''}`).join('')}</table></div>`}
  return {title:staff?'Dashboard':'File status',html:h+'</div>'}}
 const PCOLS=[['sl','File SL'],['name','Name'],['cid','Customer ID'],['addr','Address'],['mob','Mobile'],['ch','Chassis'],['en','Engine'],['bike','Bike number'],['st','Current status']],PK='brta:printcols';
@@ -376,7 +386,7 @@ $('out').addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset
 $('out').addEventListener('keydown',e=>{const f=e.target.dataset&&e.target.dataset.f;if(e.key==='Enter'&&f&&f!=='kind'){dSearch();draw()}});
 $('out').addEventListener('click',e=>{const t=e.target.closest('button');if(!t||!t.closest('#dsh'))return;
  if('go' in t.dataset){dSearch();draw()}
- else if('clear' in t.dataset){Object.assign(dsh,{id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''});dsel.clear();say('');draw()}
+ else if('clear' in t.dataset){dRun++;dsh.loading=false;Object.assign(dsh,{id:'',mob:'',kind:'CHASSIS NUMBER',val:'',res:null,msg:''});dsel.clear();say('');draw()}
  else if('dprint' in t.dataset)dPrint()});
 $('out').addEventListener('change',e=>{const t=e.target,d=t.dataset;if(!d||!t.closest('#dsh'))return;
  if(d.f==='kind')dsh.kind=t.value;
@@ -415,7 +425,7 @@ function open(){closeLock();pub(false)}
 $('lc').onclick=closeLock;$('lg').onclick=()=>show('login');
 const app=initializeApp(firebaseConfig),auth=getAuth(app),fdb=initializeFirestore(app,{ignoreUndefinedProperties:true});
 function makeDb(){fs=fdb;
- onSnapshot(collection(fs,'lookup'),s=>{if(s.metadata.fromCache)return;const first=!live;live=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(first)plan()});
+ onSnapshot(collection(fs,'lookup'),s=>{if(s.metadata.fromCache)return;const first=!live;live=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(first)plan()},e=>{$('msg').textContent='Customer search data was not updated ('+e.code+').'});
  return {collection:c=>({doc:id=>({set:v=>setDoc(doc(fs,c,id),v)}),onSnapshot:(cb,err)=>onSnapshot(collection(fs,c),s=>{cache[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))});if(!s.metadata.fromCache)fresh[c]=true;plan()},e=>{err&&err(e);$('msg').textContent='Data could not load ('+(e.code||e.message)+'). Editing is off until this is fixed.'})})}}
 window.__cache=()=>cache;
 const hash=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -434,8 +444,9 @@ async function publish(){if(!live||!fresh.changes||!fresh.settings)return;
   for(const k of keys)((want[await hash(k)]??={items:{}}).items)[id]=item}
  const ops=Object.entries(want).filter(([k,v])=>canon(live[k])!==canon(v));
  for(const k in live)if(!want[k])ops.push([k,null]);
- try{for(let n=0;n<ops.length;n+=400){const b=writeBatch(fs);ops.slice(n,n+400).forEach(([k,v])=>v?b.set(doc(fs,'lookup',k),v):b.delete(doc(fs,'lookup',k)));await b.commit()}}
- catch(e){$('msg').textContent='Customer search data was not updated ('+e.code+').'}}
+ try{for(let n=0;n<ops.length;n+=400){const b=writeBatch(fs);ops.slice(n,n+400).forEach(([k,v])=>v?b.set(doc(fs,'lookup',k),v):b.delete(doc(fs,'lookup',k)));await b.commit()}
+  $('msg').textContent='Customer search is up to date ('+Object.keys(want).length+' numbers).'}
+ catch(e){$('msg').textContent='Customer search data was not updated ('+(e.code||e.message)+').'}}
 window.__restore=async d=>{const ops=[];for(const c of ['changes','settings'])for(const [id,v] of Object.entries(d[c]||{}))ops.push([c,id,v]);
  for(let i=0;i<ops.length;i+=400){const b=writeBatch(fs);ops.slice(i,i+400).forEach(([c,id,v])=>b.set(doc(fs,c,id),v));await b.commit()}};
 $('fg').onclick=()=>show(mode==='forgot'?'login':'forgot');
